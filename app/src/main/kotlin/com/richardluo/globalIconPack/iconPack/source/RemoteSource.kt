@@ -37,7 +37,7 @@ private var getSystemPropertyM: Method? = null
 
 class BootNotCompleted : Exception("Boot is not completed. The remote service isn't ready.")
 
-private class ProviderNotReady : Exception()
+internal class ProviderNotReady : Exception("IconPackProvider is not ready")
 
 class RemoteSource(
   context: Application,

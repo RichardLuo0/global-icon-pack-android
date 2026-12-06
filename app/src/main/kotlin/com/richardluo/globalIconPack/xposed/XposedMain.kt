@@ -3,6 +3,7 @@ package com.richardluo.globalIconPack.xposed
 import com.richardluo.globalIconPack.BuildConfig
 import com.richardluo.globalIconPack.Pref
 import com.richardluo.globalIconPack.get
+import com.richardluo.globalIconPack.iconPack.InitSourceHook
 import com.richardluo.globalIconPack.utils.Logger
 import com.richardluo.globalIconPack.utils.WorldPreference
 import io.github.libxposed.api.XposedModule
@@ -26,6 +27,7 @@ class XposedMain : XposedModule() {
     val pref = WorldPreference.get()
     val hookList =
       listOfNotNull(
+        InitSourceHook(),
         ReplaceIcon(
           pref.get(Pref.SHORTCUT),
           pref.get(Pref.FORCE_ACTIVITY_ICON_FOR_TASK),
