@@ -183,9 +183,7 @@ class IconVariantVM(context: Application) :
   }
 
   fun autoFill(packs: List<String>) {
-    packs.ifEmpty {
-      return
-    }
+    if (packs.isEmpty()) return
     launchLoading(viewModelScope) {
       val iconPacks = packs.map { iconPackCache[it] }
       icons.first()?.forEach { icons ->

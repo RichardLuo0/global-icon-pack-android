@@ -15,7 +15,12 @@ plugins {
 
 extensions.configure<ApplicationExtension> {
   namespace = "com.richardluo.globalIconPack"
-  compileSdk = 37
+  compileSdk {
+    version =
+      release(37) {
+        minorApiLevel = 2
+      }
+  }
 
   val versionProps =
     Properties().apply { load(FileInputStream("${project.rootDir}/version.properties")) }

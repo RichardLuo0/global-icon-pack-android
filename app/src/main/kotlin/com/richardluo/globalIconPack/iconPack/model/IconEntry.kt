@@ -100,7 +100,7 @@ class CalendarIconEntry(override val name: String) : BasicIconEntry() {
     copyRes: (String, String) -> Unit,
   ) {
     addAppfilter("<calendar component=\"${component}\" prefix=\"${newName}_\"/>")
-    (1..31).mapNotNull { copyRes("$name${it}", "${newName}_$it") }
+    (1..31).forEach { copyRes("$name${it}", "${newName}_$it") }
   }
 
   override fun toByteArray(): ByteArray =

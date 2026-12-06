@@ -25,7 +25,6 @@ object IconPackCreator {
     fun addAppfilter(record: String)
   }
 
-  @OptIn(ExperimentalStdlibApi::class)
   class IconPackApkBuilder(
     private val packageName: String,
     private val context: Context,
@@ -61,7 +60,7 @@ object IconPackCreator {
         }
 
       fun build() {
-        map { valuesXML.append("<$type name=\"${it.value.name}\">${toString(it.key)}</$type>") }
+        forEach { valuesXML.append("<$type name=\"${it.value.name}\">${toString(it.key)}</$type>") }
       }
     }
 
@@ -182,13 +181,13 @@ object IconPackCreator {
 
     var i = 0
     if (installedAppsOnly)
-      newIcons.forEach { (cn, entry) ->
+      newIcons.forEach { [cn, entry] ->
         advanceProgressAndReport(cn.packageName)
         if (entry == null) return@forEach
         entry.copyIcon(cn, "icon_${i++}")
       }
     else
-      baseIconPack.iconEntryMap.forEach { (cn, entry) ->
+      baseIconPack.iconEntryMap.forEach { [cn, entry] ->
         advanceProgressAndReport(cn.packageName)
         val newEntry =
           if (newIcons.containsKey(cn)) newIcons[cn] ?: return@forEach

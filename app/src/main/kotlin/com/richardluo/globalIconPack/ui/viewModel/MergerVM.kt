@@ -105,7 +105,7 @@ class MergerVM(context: Application, savedStateHandle: SavedStateHandle) :
         emit(null)
         emit(
           if (iconPack == null) apps.map { emptyList() }
-          else apps.map { it.map { info -> CompIcon(info, getIconEntry(info.componentName)) } }
+          else apps.map { it.map { info -> CompIcon(info, getIconEntry(info.componentName)) } },
         )
       }
       .flowOn(Dispatchers.Default)
@@ -184,9 +184,7 @@ class MergerVM(context: Application, savedStateHandle: SavedStateHandle) :
   }
 
   fun autoFill(packs: List<String>) {
-    packs.ifEmpty {
-      return
-    }
+    if (packs.isEmpty()) return
     launchLoading(viewModelScope) {
       val iconPacks = packs.map { iconPackCache[it] }
       icons.first()?.forEach { icons ->
