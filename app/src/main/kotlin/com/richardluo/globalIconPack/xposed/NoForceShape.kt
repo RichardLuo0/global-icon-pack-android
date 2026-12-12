@@ -26,6 +26,7 @@ class NoForceShape(private val drawWholeIconForTransparentBackgroundInSplashScre
       tryHook("drawWholeIconForTransparentBackgroundInSplashScreen") {
         tryDo { hookIconColor(param) }
         tryDo { hookBgColorTester(param) }
+        tryDo { hookSingleColorTester(param) }
       }
     }
   }
@@ -96,6 +97,31 @@ class NoForceShape(private val drawWholeIconForTransparentBackgroundInSplashScre
           if (result.asType<Boolean>() != false) return@after
           if (getDominantColorM.invoke(thisObject).asType<Int>() == Color.TRANSPARENT) result = true
         }
+      }
+      .registerToScopeOrFail()
+  }
+
+  /**
+   * Fallback for R8-optimized builds where DrawableColorTester's wrapper methods are inlined
+   * away. The inner ColorTester implementations still override isComplexColor(), and
+   * SplashViewBuilder#build() only queries it for the adaptive icon background. Returning true
+   * makes the shell draw the whole icon instead of only the foreground, avoiding the 1.2
+   * no-background scale and the system icon mask.
+   */
+  context(xposed: XposedInterface)
+  private fun TryHookScope<Unit>.TryDoScope.hookSingleColorTester(
+    param: XposedModuleInterface.PackageReadyParam
+  ) {
+    val colorTester =
+      classOf(
+        $$"com.android.wm.shell.startingsurface.SplashscreenContentDrawer$DrawableColorTester$SingleColorTester",
+        param,
+      ) ?: return fail()
+    colorTester
+      .allMethods("isComplexColor")
+      .deoptimize()
+      .hookCompat {
+        after { result = true }
       }
       .registerToScopeOrFail()
   }
