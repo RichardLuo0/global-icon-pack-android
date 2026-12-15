@@ -26,8 +26,6 @@ import com.richardluo.globalIconPack.utils.classOf
 import com.richardluo.globalIconPack.utils.constructor
 import com.richardluo.globalIconPack.utils.field
 import com.richardluo.globalIconPack.utils.getAs
-import com.richardluo.globalIconPack.utils.hook
-import com.richardluo.globalIconPack.utils.hookCompat
 import com.richardluo.globalIconPack.utils.isHighByte
 import com.richardluo.globalIconPack.utils.method
 import com.richardluo.globalIconPack.utils.proceed
@@ -47,16 +45,14 @@ class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
   override fun onHookPixelLauncher(param: XposedModuleInterface.PackageReadyParam) {
     tryHook("CalendarAndClockHook") {
       tryDo {
-        val iconProvider =
-          classOf("com.android.launcher3.icons.IconProvider", param) ?: return@tryDo fail()
+        val iconProvider = classOf("com.android.launcher3.icons.IconProvider", param) ?: fail()
         hookCollectCC(iconProvider)
         hookGetState(iconProvider)
 
         tryHook("hook calendar and clock change") {
-            tryDo { hookCCChange16QPR2(param) }
-            tryDo { hookCCChangePre16QPR2(param) }
-          }
-          .failOnFail()
+          tryDo { hookCCChange16QPR2(param) }
+          tryDo { hookCCChangePre16QPR2(param) }
+        }
       }
     }
   }
@@ -68,20 +64,19 @@ class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) fail()
 
     val iconChangeTracker =
-      classOf("com.android.launcher3.icons.IconChangeTracker", param) ?: return fail()
-    val changesF = iconChangeTracker.field("_changes") ?: return fail()
-    val userCacheF = iconChangeTracker.field("userCache") ?: return fail()
+      classOf("com.android.launcher3.icons.IconChangeTracker", param) ?: fail()
+    val changesF = iconChangeTracker.field("_changes") ?: fail()
+    val userCacheF = iconChangeTracker.field("userCache") ?: fail()
 
     val dispatchValueF =
       classOf("com.android.launcher3.util.MutableListenableStream", param)?.method("dispatchValue")
-        ?: return fail()
+        ?: fail()
     val packageUserKeyConstructor =
       classOf("com.android.launcher3.util.PackageUserKey", param)
-        ?.constructor(String::class.java, UserHandle::class.java) ?: return fail()
+        ?.constructor(String::class.java, UserHandle::class.java) ?: fail()
 
     val getUserProfilesF =
-      classOf("com.android.launcher3.pm.UserCache", param)?.method("getUserProfiles")
-        ?: return fail()
+      classOf("com.android.launcher3.pm.UserCache", param)?.method("getUserProfiles") ?: fail()
 
     fun changeClockIcon(changes: Any) {
       for (clock in clocks) dispatchValueF.invoke(
@@ -119,35 +114,26 @@ class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
     }
 
     tryHook("IconChangeTracker") {
-        tryDo {
-          iconChangeTracker
-            .method("handleIntent")
-            ?.hook {
-              val intent = args[0] as? Intent
-              if (intent != null && changeIconWithIntent(intent, thisObject)) return@hook null
-              return@hook proceed()
-            }
-            .registerToScopeOrFail()
-        }
-        tryDo {
-          val iconChangeTrackerReceiver =
-            classOf($$"com.android.launcher3.icons.IconChangeTracker$receiver$1", param)
-              ?: return@tryDo fail()
-          val iconChangeTrackerF =
-            iconChangeTrackerReceiver.field($$"this$0") ?: return@tryDo fail()
-          iconChangeTrackerReceiver
-            .method("accept")
-            ?.hookCompat {
-              before {
-                val iconChangeTracker = iconChangeTrackerF.get(thisObject) ?: return@before
-                val intent = args[0] as? Intent ?: return@before
-                if (changeIconWithIntent(intent, iconChangeTracker)) result = null
-              }
-            }
-            .registerToScopeOrFail()
+      tryDo {
+        iconChangeTracker.method("handleIntent").hook {
+          val intent = args[0] as? Intent
+          if (intent != null && changeIconWithIntent(intent, thisObject)) return@hook null
+          return@hook proceed()
         }
       }
-      .failOnFail()
+      tryDo {
+        val iconChangeTrackerReceiver =
+          classOf($$"com.android.launcher3.icons.IconChangeTracker$receiver$1", param) ?: fail()
+        val iconChangeTrackerF = iconChangeTrackerReceiver.field($$"this$0") ?: fail()
+        iconChangeTrackerReceiver.method("accept").hookCompat {
+          before {
+            val iconChangeTracker = iconChangeTrackerF.get(thisObject) ?: return@before
+            val intent = args[0] as? Intent ?: return@before
+            if (changeIconWithIntent(intent, iconChangeTracker)) result = null
+          }
+        }
+      }
+    }
   }
 
   context(xposed: XposedInterface)
@@ -155,13 +141,12 @@ class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
     param: XposedModuleInterface.PackageReadyParam,
   ) {
     val iconChangeReceiver =
-      classOf($$"com.android.launcher3.icons.IconProvider$IconChangeReceiver", param)
-        ?: return fail()
-    val mCallbackF = iconChangeReceiver.field("mCallback") ?: return fail()
+      classOf($$"com.android.launcher3.icons.IconProvider$IconChangeReceiver", param) ?: fail()
+    val mCallbackF = iconChangeReceiver.field("mCallback") ?: fail()
 
     val onAppIconChangedM =
       classOf($$"com.android.launcher3.icons.IconProvider$IconChangeListener", param)
-        ?.method("onAppIconChanged") ?: return fail()
+        ?.method("onAppIconChanged") ?: fail()
 
     fun changeClockIcon(mCallback: Any) {
       for (clock in clocks) onAppIconChangedM.invoke(mCallback, clock, Process.myUserHandle())
@@ -173,28 +158,25 @@ class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
       }
     }
 
-    iconChangeReceiver
-      .allMethods("onReceive")
-      .hookCompat {
-        before {
-          val context = args[0] as? Context ?: return@before
-          val intent = args[1] as? Intent ?: return@before
-          val mCallback = mCallbackF.get(thisObject) ?: return@before
-          when (intent.action) {
-            ACTION_TIMEZONE_CHANGED -> {
-              changeClockIcon(mCallback)
-              changeCalendarIcon(context, mCallback)
-              result = null
-            }
-            ACTION_DATE_CHANGED,
-            ACTION_TIME_CHANGED -> {
-              changeCalendarIcon(context, mCallback)
-              result = null
-            }
+    iconChangeReceiver.allMethods("onReceive").hookCompat {
+      before {
+        val context = args[0] as? Context ?: return@before
+        val intent = args[1] as? Intent ?: return@before
+        val mCallback = mCallbackF.get(thisObject) ?: return@before
+        when (intent.action) {
+          ACTION_TIMEZONE_CHANGED -> {
+            changeClockIcon(mCallback)
+            changeCalendarIcon(context, mCallback)
+            result = null
+          }
+          ACTION_DATE_CHANGED,
+          ACTION_TIME_CHANGED -> {
+            changeCalendarIcon(context, mCallback)
+            result = null
           }
         }
       }
-      .registerToScopeOrFail()
+    }
   }
 
   context(xposed: XposedInterface)
@@ -242,91 +224,80 @@ class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
     }
 
     tryHook("hookGetIcon") {
-        tryDo {
-          iconProvider
-            .allMethods(
-              "getIcon",
-              PackageItemInfo::class.java,
-              ApplicationInfo::class.java,
-              Int::class.javaPrimitiveType,
-            )
-            .hook { collectCCHook(args[0].asType(), args[2].asType()) }
-            .registerToScopeOrFail()
-        }
+      tryDo {
+        iconProvider
+          .allMethods(
+            "getIcon",
+            PackageItemInfo::class.java,
+            ApplicationInfo::class.java,
+            Int::class.javaPrimitiveType,
+          )
+          .hook { collectCCHook(args[0].asType(), args[2].asType()) }
+      }
 
-        tryDo {
-          iconProvider
-            .allMethods("getIcon", ActivityInfo::class.java)
-            .hookCompat { replace { collectCCHook(args[0].asType(), args.getOrNull(1).asType()) } }
-            .registerToScopeOrFail()
-          iconProvider
-            .allMethods("getIcon", LauncherActivityInfo::class.java)
-            .hookCompat {
-              replace {
-                val activityInfo = args[0].asType<LauncherActivityInfo>()
-                val info =
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activityInfo?.activityInfo
-                  else activityInfo?.applicationInfo
-                collectCCHook(info, args.getOrNull(1).asType())
-              }
-            }
-            .registerToScopeOrFail()
+      tryDo {
+        iconProvider.allMethods("getIcon", ActivityInfo::class.java).hookCompat {
+          replace { collectCCHook(args[0].asType(), args.getOrNull(1).asType()) }
+        }
+        iconProvider.allMethods("getIcon", LauncherActivityInfo::class.java).hookCompat {
+          replace {
+            val activityInfo = args[0].asType<LauncherActivityInfo>()
+            val info =
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) activityInfo?.activityInfo
+              else activityInfo?.applicationInfo
+            collectCCHook(info, args.getOrNull(1).asType())
+          }
         }
       }
-      .failOnFail()
+    }
   }
 
   context(xposed: XposedInterface)
   fun TryHookScope<Unit>.TryDoScope.hookGetState(iconProvider: Class<*>) {
     // Change calendar state so it updates
     tryHook("hookGetState") {
-        tryDo {
-          // https://cs.android.com/android/platform/superproject/+/android-15.0.0_r20:frameworks/libs/systemui/iconloaderlib/src/com/android/launcher3/icons/IconProvider.java;l=97
-          // getStateForApp may return String (old) or PersistedItemState (new >= Android 16)
-          // The original only adds day-of-month for mCalendar.getPackageName() (hardcoded
-          // com.google.android.calendar). For icon-pack calendar icons mapped to other
-          // packages, we must append the day offset ourselves.
-          iconProvider
-            .allMethods("getStateForApp", ApplicationInfo::class.java)
-            .hookCompat {
-              after {
-                val info = args[0].asType<ApplicationInfo>() ?: return@after
-                if (!calendars.contains(info.packageName)) return@after
-                val dayOffset = Calendar.getInstance().get(Calendar.DAY_OF_MONTH) - 1
-                val originalResult = result ?: return@after
-                result =
-                  when (originalResult) {
-                    is String -> "$originalResult $dayOffset"
-                    // PersistedItemState: call withAdditionalValues to append the day
-                    else ->
-                      originalResult.javaClass
-                        .method(
-                          "withAdditionalValues",
-                          Array<String>::class.java,
-                        )
-                        ?.invoke(originalResult, arrayOf(dayOffset.toString())) ?: originalResult
-                  }
+      tryDo {
+        // https://cs.android.com/android/platform/superproject/+/android-15.0.0_r20:frameworks/libs/systemui/iconloaderlib/src/com/android/launcher3/icons/IconProvider.java;l=97
+        // getStateForApp may return String (old) or PersistedItemState (new >= Android 16)
+        // The original only adds day-of-month for mCalendar.getPackageName() (hardcoded
+        // com.google.android.calendar). For icon-pack calendar icons mapped to other
+        // packages, we must append the day offset ourselves.
+        iconProvider.allMethods("getStateForApp", ApplicationInfo::class.java).hookCompat {
+          after {
+            val info = args[0].asType<ApplicationInfo>() ?: return@after
+            if (!calendars.contains(info.packageName)) return@after
+            val dayOffset = Calendar.getInstance().get(Calendar.DAY_OF_MONTH) - 1
+            val originalResult = result ?: return@after
+            result =
+              when (originalResult) {
+                is String -> "$originalResult $dayOffset"
+                // PersistedItemState: call withAdditionalValues to append the day
+                else ->
+                  originalResult.javaClass
+                    .method(
+                      "withAdditionalValues",
+                      Array<String>::class.java,
+                    )
+                    ?.invoke(originalResult, arrayOf(dayOffset.toString())) ?: originalResult
               }
-            }
-            .registerToScopeOrFail()
-        }
-
-        tryDo {
-          // https://cs.android.com/android/platform/superproject/+/android15-qpr1-release:frameworks/libs/systemui/iconloaderlib/src/com/android/launcher3/icons/IconProvider.java;l=89
-          iconProvider
-            .allMethods("getSystemStateForPackage", String::class.java, String::class.java)
-            .hookCompat {
-              before {
-                val systemState = args[0].asType<String>()
-                result =
-                  if (calendars.contains(args[1]))
-                    systemState + (Calendar.getInstance().get(Calendar.DAY_OF_MONTH) - 1)
-                  else systemState
-              }
-            }
-            .registerToScopeOrFail()
+          }
         }
       }
-      .failOnFail()
+
+      tryDo {
+        // https://cs.android.com/android/platform/superproject/+/android15-qpr1-release:frameworks/libs/systemui/iconloaderlib/src/com/android/launcher3/icons/IconProvider.java;l=89
+        iconProvider
+          .allMethods("getSystemStateForPackage", String::class.java, String::class.java)
+          .hookCompat {
+            before {
+              val systemState = args[0].asType<String>()
+              result =
+                if (calendars.contains(args[1]))
+                  systemState + (Calendar.getInstance().get(Calendar.DAY_OF_MONTH) - 1)
+                else systemState
+            }
+          }
+      }
+    }
   }
 }

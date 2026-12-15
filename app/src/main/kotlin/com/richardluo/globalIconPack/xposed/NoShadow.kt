@@ -40,13 +40,13 @@ class NoShadow : Hook {
   private fun removeIconShadow(param: XposedModuleInterface.PackageReadyParam) {
     tryHook("removeIconShadow") {
       tryDo {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return@tryDo fail()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) fail()
         // Android 16 qpr2
-        val iconOptions = BaseIconFactory.getIconOptionsClass(param) ?: return@tryDo fail()
-        val addShadowsF = iconOptions.field("addShadows") ?: return@tryDo fail()
-        BaseIconFactory.getCreateBadgedIconBitmapM(param)
-          ?.hookCompat { before { addShadowsF.set(args[1], false) } }
-          .registerToScopeOrFail()
+        val iconOptions = BaseIconFactory.getIconOptionsClass(param) ?: fail()
+        val addShadowsF = iconOptions.field("addShadows") ?: fail()
+        BaseIconFactory.getCreateBadgedIconBitmapM(param).hookCompat {
+          before { addShadowsF.set(args[1], false) }
+        }
       }
 
       tryDo {
@@ -54,22 +54,18 @@ class NoShadow : Hook {
           tryDo {
             classOf("android.util.LauncherIcons", param)
               ?.allMethods("wrapIconDrawableWithShadow")
-              ?.hook { args[0] }
-              .registerToScopeOrFail()
+              .hook { args[0] }
           }
           tryDo {
             classOf("com.android.launcher3.Flags", param)
               ?.allMethods("enableLauncherIconShapes")
-              ?.hook { false }
-              .registerToScopeOrFail()
+              .hook { false }
           }
         }
 
         classOf("com.android.launcher3.icons.ShadowGenerator", param)
           ?.method("addPathShadow")
-          ?.hook {
-            null
-          }
+          .hook { null }
       }
     }
   }

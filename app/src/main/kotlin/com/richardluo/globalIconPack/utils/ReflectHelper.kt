@@ -13,7 +13,7 @@ private fun Method.match(methodName: String, parameterTypes: Array<out Class<*>?
 
 private fun Executable.match(parameterTypes: Array<out Class<*>?>) =
   this.parameterTypes.size >= parameterTypes.size &&
-    this.parameterTypes.zip(parameterTypes).all { (param, expected) ->
+    this.parameterTypes.zip(parameterTypes).all { [param, expected] ->
       expected == null || param.isAssignableFrom(expected)
     }
 
@@ -72,16 +72,22 @@ fun Class<*>.field(name: String) = runCatching {
 inline fun <reified R> XposedInterface.Chain.proceed(): R? = proceed() as? R
 
 context(xposed: XposedInterface)
-fun Executable.hook(hooker: XposedInterface.Chain.() -> Any?) = runCatching {
+private fun Executable.hookRaw(hooker: XposedInterface.Chain.() -> Any?) = runCatching {
   xposed.hook(this).intercept { chain -> hooker(chain) }
 }
   .getOrNull { logE(it) }
 
 context(xposed: XposedInterface)
-fun List<Executable>.hook(hooker: XposedInterface.Chain.() -> Any?) = runCatching {
+fun Executable.hook(hooker: XposedInterface.Chain.() -> Any?) = hookRaw(hooker)
+
+context(xposed: XposedInterface)
+private fun List<Executable>.hookRaw(hooker: XposedInterface.Chain.() -> Any?) = runCatching {
   map { xposed.hook(it).intercept { chain -> hooker(chain) } }
 }
   .getOrNull { logE(it) }
+
+context(xposed: XposedInterface)
+fun List<Executable>.hook(hooker: XposedInterface.Chain.() -> Any?) = hookRaw(hooker)
 
 fun XposedInterface.Chain.before(hooker: XposedInterface.Chain.() -> Unit): Any? {
   hooker(this)
@@ -139,16 +145,22 @@ class HookBuilder : XposedInterface.Hooker {
 }
 
 context(xposed: XposedInterface)
-inline fun Executable.hookCompat(crossinline block: HookBuilder.() -> Unit) = runCatching {
+private fun Executable.hookCompatRaw(block: HookBuilder.() -> Unit) = runCatching {
   xposed.hook(this).intercept(HookBuilder().apply { block() })
 }
   .getOrNull { logE(it) }
 
 context(xposed: XposedInterface)
-inline fun List<Executable>.hookCompat(crossinline block: HookBuilder.() -> Unit) = runCatching {
+fun Executable.hookCompat(block: HookBuilder.() -> Unit) = hookCompatRaw(block)
+
+context(xposed: XposedInterface)
+private fun List<Executable>.hookCompatRaw(block: HookBuilder.() -> Unit) = runCatching {
   map { xposed.hook(it).intercept(HookBuilder().apply { block() }) }
 }
   .getOrNull { logE(it) }
+
+context(xposed: XposedInterface)
+fun List<Executable>.hookCompat(block: HookBuilder.() -> Unit) = hookCompatRaw(block)
 
 context(xposed: XposedInterface)
 fun Executable.deoptimize() = apply { xposed.deoptimize(this) }
@@ -168,15 +180,38 @@ class TryHookScope<T> : TryHookResult<T> {
   override val unhookRegistry = mutableListOf<XposedInterface.HookHandle>()
 
   inner class TryDoScope {
-    fun XposedInterface.HookHandle?.registerToScopeOrFail() {
-      this?.let { unhookRegistry.add(it) } ?: fail()
+    private fun XposedInterface.HookHandle?.registerToScopeOrFail(): XposedInterface.HookHandle {
+      val handle = this ?: fail()
+      unhookRegistry.add(handle)
+      return handle
     }
 
-    fun List<XposedInterface.HookHandle>?.registerToScopeOrFail() {
-      if (isNullOrEmpty()) fail() else unhookRegistry.addAll(this)
+    private fun List<XposedInterface.HookHandle>?.registerToScopeOrFail():
+      List<XposedInterface.HookHandle> {
+      if (isNullOrEmpty()) fail()
+      unhookRegistry.addAll(this)
+      return this
     }
 
-    fun fail() {
+    context(xposed: XposedInterface)
+    fun Executable?.hook(hooker: XposedInterface.Chain.() -> Any?): XposedInterface.HookHandle =
+      this?.hookRaw(hooker).registerToScopeOrFail()
+
+    context(xposed: XposedInterface)
+    fun List<Executable>?.hook(
+      hooker: XposedInterface.Chain.() -> Any?,
+    ): List<XposedInterface.HookHandle> = this?.hookRaw(hooker).registerToScopeOrFail()
+
+    context(xposed: XposedInterface)
+    fun Executable?.hookCompat(block: HookBuilder.() -> Unit): XposedInterface.HookHandle =
+      this?.hookCompatRaw(block).registerToScopeOrFail()
+
+    context(xposed: XposedInterface)
+    fun List<Executable>?.hookCompat(
+      block: HookBuilder.() -> Unit,
+    ): List<XposedInterface.HookHandle> = this?.hookCompatRaw(block).registerToScopeOrFail()
+
+    fun fail(): Nothing {
       throw Exception("try hook failed")
     }
 
@@ -184,10 +219,15 @@ class TryHookScope<T> : TryHookResult<T> {
       if (this == null) fail()
     }
 
-    fun <T> TryHookResult<T>.failOnFail() {
+    private fun <T> TryHookResult<T>.failOnFail() {
       if (!isDone) fail()
-      this@TryHookScope.unhookRegistry.addAll(this.unhookRegistry)
+      this@TryHookScope.unhookRegistry += unhookRegistry
     }
+
+    fun <T> tryHook(
+      name: String,
+      block: TryHookScope<T>.() -> Unit,
+    ): TryHookResult<T> = tryHookRaw(name, block).apply { failOnFail() }
   }
 
   fun tryDo(block: TryDoScope.() -> T) {
@@ -197,14 +237,17 @@ class TryHookScope<T> : TryHookResult<T> {
       isDone = true
     } catch (_: Exception) {
       unhookRegistry.forEach { it.unhook() }
-    } finally {
       unhookRegistry.clear()
     }
   }
 }
 
-inline fun <T> tryHook(
+private fun <T> tryHookRaw(
   name: String,
-  crossinline block: TryHookScope<T>.() -> Unit,
-): TryHookResult<T> =
-  TryHookScope<T>().apply { block() }.also { if (!it.isDone) log("$name failed!") }
+  block: TryHookScope<T>.() -> Unit,
+): TryHookScope<T> = TryHookScope<T>().apply(block).also { if (!it.isDone) log("$name failed!") }
+
+fun <T> tryHook(
+  name: String,
+  block: TryHookScope<T>.() -> Unit,
+): TryHookResult<T> = tryHookRaw(name, block)
