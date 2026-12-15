@@ -29,10 +29,11 @@ This module is designed to extend the icon packs throughout the entire system.
 ## Installation
 1. Install the apk. 
 2. Select apps in lsposed. It should work for most apps/launchers, depending on the api they use.
-3. Grant root permission.
+3. Grant root permission to GIP.
 4. Open Global Icon Pack, choose an icon pack.
 5. If you are using a launcher other than pixel launcher, change the launcher package name on the third page.
 6. Open the three dot menu, click each of `Restart xxx`.
+7. If you are using share mode with SELinux enabled, you will most likely need to flash [GIP_FIX.zip](https://github.com/RichardLuo0/global-icon-pack-android/raw/refs/heads/master/GIP_FIX.zip) to ensure SELinux permissions work properly.
 
 ## Notes
 ### Modes
