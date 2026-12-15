@@ -151,7 +151,7 @@ abstract class SQLiteOpenHelper(
   fun writable() =
     getDatabaseFile()?.let { !it.exists() || (it.canRead() && it.canWrite()) } == true
 
-  fun readable() = getDatabaseFile()?.let { !it.exists() || it.canRead() } == true
+  fun readable() = getDatabaseFile()?.let { it.exists() && it.canRead() } == true
 
   fun migrate(name: String, block: (File?) -> Unit) {
     synchronized(this) {
