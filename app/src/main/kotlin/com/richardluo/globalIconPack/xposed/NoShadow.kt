@@ -62,11 +62,11 @@ class NoShadow : Hook {
               .hook { false }
           }
         }
-
-        classOf("com.android.launcher3.icons.ShadowGenerator", param)
-          ?.method("addPathShadow")
-          .hook { null }
       }
     }
+
+    classOf("com.android.launcher3.icons.ShadowGenerator", param)
+      ?.method("addPathShadow")
+      ?.hook { null }
   }
 }
