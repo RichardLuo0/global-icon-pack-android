@@ -311,25 +311,28 @@ class ReplaceIcon(
     val replacer = ThreadLocal.withInitial<BatchReplacer?> { null }
     baseParceledListSlice.allConstructors().hookCompat {
       before {
-        runBlockReplaceIconResId {
-          val sc = getSC() ?: return@runBlockReplaceIconResId
+        replacer.remove()
+        try {
           result = proceed()
-          val list = mListF.getAs<List<Any?>?>(thisObject) ?: return@runBlockReplaceIconResId
-          val curReplacer =
-            replacer.get()
-              ?: batchReplacerMap[list.getOrNull(0)?.javaClass?.field("CREATOR")?.getAs()]
-              ?: return@runBlockReplaceIconResId
-          curReplacer(list.asSequence(), sc)
-          replacer.set(null)
-          logD("Batch replaced ParceledListSlice: " + list.size)
+          runBlockReplaceIconResId {
+            val sc = getSC() ?: return@runBlockReplaceIconResId
+            val list = mListF.getAs<List<Any?>?>(thisObject) ?: return@runBlockReplaceIconResId
+            val curReplacer =
+              replacer.get()
+                ?: batchReplacerMap[list.getOrNull(0)?.javaClass?.field("CREATOR")?.getAs()]
+                ?: return@runBlockReplaceIconResId
+            curReplacer(list.asSequence(), sc)
+            logD("Batch replaced ParceledListSlice: " + list.size)
+          }
+        } finally {
+          replacer.remove()
         }
       }
     }
     // BaseParceledListSlice constructor will call ParceledListSlice.readParcelableCreator
     parceledListSlice.allMethods("readParcelableCreator").hookCompat {
       after {
-        val curReplacer = batchReplacerMap[result] ?: return@after
-        replacer.set(curReplacer)
+        replacer.set(batchReplacerMap[result])
       }
     }
   }
@@ -361,8 +364,11 @@ private val replacingIcon = ThreadLocal.withInitial { false }
 private inline fun runBlockReplaceIconResId(crossinline block: () -> Unit) {
   if (blockReplaceIconResId.get() == true) return
   blockReplaceIconResId.set(true)
-  block()
-  blockReplaceIconResId.set(false)
+  try {
+    block()
+  } finally {
+    blockReplaceIconResId.set(false)
+  }
 }
 
 context(xposed: XposedInterface)
