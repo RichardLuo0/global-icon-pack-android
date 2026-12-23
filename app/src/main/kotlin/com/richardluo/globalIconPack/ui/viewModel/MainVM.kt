@@ -3,6 +3,7 @@ package com.richardluo.globalIconPack.ui.viewModel
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
 import com.richardluo.globalIconPack.AppPref
@@ -22,7 +23,6 @@ import com.richardluo.globalIconPack.utils.AppPreference
 import com.richardluo.globalIconPack.utils.ContextVM
 import com.richardluo.globalIconPack.utils.ILoadable
 import com.richardluo.globalIconPack.utils.Loadable
-import com.richardluo.globalIconPack.utils.MapPreferences
 import com.richardluo.globalIconPack.utils.SingletonManager.get
 import com.richardluo.globalIconPack.utils.WorldPreference
 import com.richardluo.globalIconPack.utils.preferences
@@ -36,11 +36,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import me.zhanghai.compose.preference.Preferences
 
 class MainVM(context: Application) : ContextVM(context), ILoadable by Loadable() {
@@ -60,13 +63,17 @@ class MainVM(context: Application) : ContextVM(context), ILoadable by Loadable()
       .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
   val prefFlow =
-    MutableStateFlow<Preferences>(MapPreferences()).apply {
+    MutableStateFlow<Preferences?>(null).apply {
       sharedPrefFlow.filterNotNull().onEach { value = it.preferences }.launchIn(viewModelScope)
-      onEach { sharedPrefFlow.value?.preferences = it }.launchIn(viewModelScope)
+      onEach { preferences ->
+          if (preferences != null) sharedPrefFlow.value?.preferences = preferences
+        }
+        .launchIn(viewModelScope)
     }
 
   init {
     prefFlow
+      .filterNotNull()
       .distinctUntilChangedBy { Pair(it.get(Pref.MODE), it.get(Pref.ICON_PACK)) }
       .onEach { pref ->
         val mode = pref.get(Pref.MODE)
@@ -81,7 +88,16 @@ class MainVM(context: Application) : ContextVM(context), ILoadable by Loadable()
                 context,
                 { context.getString(R.string.general_error_onShareMode) + ":" + it.message },
                 {
-                  pref.toMutablePreferences().apply { set(Pref.MODE.key, MODE_PROVIDER) }
+                  // Only when enabling it for the first time. Don't abandon a working share db
+                  // because of a temporary error, e.g. root is not granted this time.
+                  if (!AppPreference.getInApp().get(AppPref.PATH).isShareDB()) {
+                    revertToDefaultDB()
+                    prefFlow.update { preferences ->
+                      preferences?.toMutablePreferences()?.apply {
+                        set(Pref.MODE.key, MODE_PROVIDER)
+                      }
+                    }
+                  }
                 },
               ) {
                 val shareDB = createShareDB()
@@ -96,11 +112,7 @@ class MainVM(context: Application) : ContextVM(context), ILoadable by Loadable()
               updateDBIfPackUpdated(true)
               runCatchingToast(
                 context,
-                onFailure = {
-                  // Revert to default database
-                  iconPackDB.migrate(AppPref.PATH.def) {}
-                  AppPreference.getInApp().edit { remove(AppPref.PATH.key) }
-                },
+                onFailure = { revertToDefaultDB() },
               ) {
                 resetDBPermission(AppPreference.getInApp().get(AppPref.PATH))
               }
@@ -116,6 +128,22 @@ class MainVM(context: Application) : ContextVM(context), ILoadable by Loadable()
       }
       .flowOn(Dispatchers.IO)
       .launchIn(viewModelScope)
+  }
+
+  fun applyIconPack(pack: String) {
+    viewModelScope.launch {
+      // Changes made before the preferences are loaded will be overwritten
+      prefFlow.filterNotNull().first()
+      prefFlow.update { preferences ->
+        preferences?.toMutablePreferences()?.apply { set(Pref.ICON_PACK.key, pack) }
+      }
+      Toast.makeText(context, R.string.info_iconPackApplied, Toast.LENGTH_LONG).show()
+    }
+  }
+
+  private fun revertToDefaultDB() {
+    iconPackDB.migrate(AppPref.PATH.def) {}
+    AppPreference.getInApp().edit { remove(AppPref.PATH.key) }
   }
 
   private fun createShareDB(): String {
@@ -137,6 +165,10 @@ class MainVM(context: Application) : ContextVM(context), ILoadable by Loadable()
           .exec()
           .throwOnFail("Error when creating share DB")
       }
+    } else if (iconPackDB.databaseName != shareDB) {
+      // The share db outlives this app, e.g. after a reinstall. Switch to it, otherwise the updates
+      // go to the default db, which the hooked apps never read.
+      iconPackDB.migrate(shareDB) {}
     }
     return shareDB
   }

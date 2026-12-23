@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -106,13 +105,15 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
-    // If onNewIntent() is not getting called
-    applyIconPackIfNeeded(intent)
+    // If onNewIntent() is not getting called. Don't apply it again when the activity is recreated,
+    // the user may have chosen another icon pack since then.
+    if (savedInstanceState == null) applyIconPackIfNeeded(intent)
 
     setContent {
       SampleTheme {
         val prefFlow = vm.prefFlow
-        if (vm.sharedPrefFlow.collectAsState().value == null) {
+        val prefState by prefFlow.collectAsState()
+        if (vm.sharedPrefFlow.collectAsState().value == null || prefState == null) {
           Scaffold(modifier = Modifier.fillMaxSize()) { contentPadding ->
             Box(modifier = Modifier.padding(contentPadding)) {
               var showWarn by remember { mutableStateOf(false) }
@@ -135,11 +136,13 @@ class MainActivity : ComponentActivity() {
             }
           }
         } else {
+          @Suppress("UNCHECKED_CAST")
+          val loadedPrefFlow = vm.prefFlow  as MutableStateFlow<Preferences>
           val setupDialogState = rememberSaveable {
             mutableStateOf(AppPreference.getInApp().get(AppPref.NEED_SETUP))
           }
-          if (setupDialogState.value) SetUpDialog(setupDialogState, prefFlow)
-          else ProvidePreferenceLocals(flow = prefFlow, myPreferenceTheme()) { SampleScreen() }
+          if (setupDialogState.value) SetUpDialog(setupDialogState, loadedPrefFlow)
+          else ProvidePreferenceLocals(flow = loadedPrefFlow, myPreferenceTheme()) { SampleScreen() }
         }
       }
     }
@@ -151,18 +154,8 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun applyIconPackIfNeeded(intent: Intent) {
-    val prefFlow = vm.prefFlow
-    if (
-      vm.sharedPrefFlow.value != null &&
-        intent.action == "${BuildConfig.APPLICATION_ID}.APPLY_ICON_PACK"
-    ) {
-      prefFlow.update {
-        it.toMutablePreferences().apply {
-          set(Pref.ICON_PACK.key, intent.getStringExtra("packageName"))
-        }
-      }
-      Toast.makeText(this, R.string.info_iconPackApplied, Toast.LENGTH_LONG).show()
-    }
+    if (intent.action != "${BuildConfig.APPLICATION_ID}.APPLY_ICON_PACK") return
+    vm.applyIconPack(intent.getStringExtra("packageName") ?: return)
   }
 
   @Composable

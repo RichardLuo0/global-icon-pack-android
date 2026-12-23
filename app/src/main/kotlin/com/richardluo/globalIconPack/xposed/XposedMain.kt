@@ -48,13 +48,19 @@ class XposedMain : XposedModule() {
         else null,
         if (pref.get(Pref.RELOAD_ICON_ON_THEME_CHANGE)) ReloadIconOnThemeChange() else null,
       )
-    hookList.forEach { it.onHookApp(param) }
+    hookList.forEachCatching { it.onHookApp(param) }
     when (param.packageName) {
       "com.android.launcher3",
       Pref.PIXEL_LAUNCHER_PACKAGE.def,
-      pref.get(Pref.PIXEL_LAUNCHER_PACKAGE) -> hookList.forEach { it.onHookPixelLauncher(param) }
-      "com.android.systemui" -> hookList.forEach { it.onHookSystemUI(param) }
-      "com.android.settings" -> hookList.forEach { it.onHookSettings(param) }
+      pref.get(Pref.PIXEL_LAUNCHER_PACKAGE) ->
+        hookList.forEachCatching { it.onHookPixelLauncher(param) }
+      "com.android.systemui" -> hookList.forEachCatching { it.onHookSystemUI(param) }
+      "com.android.settings" -> hookList.forEachCatching { it.onHookSettings(param) }
     }
+  }
+
+  // A failed hook should not prevent the others from being installed
+  private inline fun List<Hook>.forEachCatching(block: (Hook) -> Unit) = forEach { hook ->
+    runCatching { block(hook) }.onFailure { Logger.logE(it) }
   }
 }

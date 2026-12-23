@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 
 object Apps {
+  private val byLabel = compareBy(String.CASE_INSENSITIVE_ORDER, AppCompInfo::label)
+
   @OptIn(DelicateCoroutinesApi::class)
   val flow =
     InstalledAppsMonitor.flow
@@ -45,8 +47,8 @@ object Apps {
         }
 
         arrayOf(
-          userApps.distinct().sortedBy { it.label },
-          systemApps.distinct().sortedBy { it.label },
+          userApps.distinct().sortedWith(byLabel),
+          systemApps.distinct().sortedWith(byLabel),
         )
       }
       .flowOn(Dispatchers.IO)

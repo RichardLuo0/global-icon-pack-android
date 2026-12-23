@@ -3,6 +3,7 @@ package com.richardluo.globalIconPack.iconPack
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.StrictMode
 import android.util.Log
@@ -57,7 +58,11 @@ class IconPackProvider : ContentProvider() {
           else -> null
         }
       }
-        .getOrNull { Log.e(TAG, "", it) }
+        .getOrElse {
+          Log.e(TAG, "", it)
+          // null means that the db isn't ready, see RemoteSource
+          MatrixCursor(arrayOf())
+        }
     }
   }
 

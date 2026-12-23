@@ -15,6 +15,7 @@ import android.content.pm.ProviderInfo
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
 import android.content.pm.ShortcutInfo
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -27,6 +28,7 @@ import androidx.core.graphics.drawable.toDrawable
 import com.richardluo.globalIconPack.iconPack.getSC
 import com.richardluo.globalIconPack.iconPack.source.Source
 import com.richardluo.globalIconPack.iconPack.source.getComponentName
+import com.richardluo.globalIconPack.reflect.ActivityThread
 import com.richardluo.globalIconPack.reflect.ApplicationPackageManager
 import com.richardluo.globalIconPack.reflect.BaseIconFactory
 import com.richardluo.globalIconPack.reflect.Resources.getDrawableForDensityM
@@ -155,7 +157,12 @@ class ReplaceIcon(
                     drawable is AdaptiveIconDrawable
                 )
                   drawable.monochrome?.let {
-                    drawable = MonochromeDrawable(thisObject.asType()!!, it)
+                    // thisObject is a PackageManager when hooking getDrawableInternal()
+                    val res =
+                      thisObject.asType<Resources>()
+                        ?: ActivityThread.currentApplication()?.resources
+                        ?: Resources.getSystem()
+                    drawable = MonochromeDrawable(res, it)
                   }
 
                 drawable?.let { getSC()?.genIconFrom(it) ?: it }

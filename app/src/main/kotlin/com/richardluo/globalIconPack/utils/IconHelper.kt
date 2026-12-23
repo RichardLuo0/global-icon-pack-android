@@ -81,7 +81,8 @@ object IconHelper {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
         createBitmap(width, height).also {
           Canvas(it).drawIcon(paint, bounds, back, upon, mask) {
-            drawBitmap(drawable.toBitmap(), null, bounds, paint)
+            // The intrinsic size can be -1, which toBitmap() doesn't accept
+            drawBitmap(drawable.toBitmap(width, height), null, bounds, paint)
           }
         }
       },

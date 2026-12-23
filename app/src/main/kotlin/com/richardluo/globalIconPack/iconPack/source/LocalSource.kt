@@ -42,7 +42,9 @@ class LocalSource(
   init {
     context(xposed) {
       val info = loadIconPack(res, pack)
-      fallbackOwner = FallbackOwner(config, FallbackSettings(info)) { getIcon(it) }
+      // Don't use getIcon() here. It calls updateResources(), which rebuilds the fallback and
+      // would end up here again before the update is marked as done.
+      fallbackOwner = FallbackOwner(config, FallbackSettings(info)) { getIconByName(it, 0) }
       var i = 0
       iconEntryList =
         info.iconEntryMap.map { (cn, entry) ->
@@ -148,17 +150,18 @@ fun loadIconPack(resources: Resources, pack: String): IconPackInfo {
         "calendar" -> addIcon(parser, CalendarIconEntry(parser["prefix"] ?: continue))
         "dynamic-clock" -> {
           val drawableName = parser["drawable"] ?: continue
-          if (parser !is XmlResourceParser) continue
+          // Works for both compiled and plain text xml, unlike getAttributeIntValue()
+          fun getInt(name: String, def: Int) = parser[name]?.toIntOrNull() ?: def
           clockIconEntryMap[drawableName] =
             ClockIconEntry(
               drawableName,
               ClockMetadata(
-                parser.getAttributeIntValue(null, "hourLayerIndex", -1),
-                parser.getAttributeIntValue(null, "minuteLayerIndex", -1),
-                parser.getAttributeIntValue(null, "secondLayerIndex", -1),
-                parser.getAttributeIntValue(null, "defaultHour", 0),
-                parser.getAttributeIntValue(null, "defaultMinute", 0),
-                parser.getAttributeIntValue(null, "defaultSecond", 0),
+                getInt("hourLayerIndex", -1),
+                getInt("minuteLayerIndex", -1),
+                getInt("secondLayerIndex", -1),
+                getInt("defaultHour", 0),
+                getInt("defaultMinute", 0),
+                getInt("defaultSecond", 0),
               ),
             )
         }

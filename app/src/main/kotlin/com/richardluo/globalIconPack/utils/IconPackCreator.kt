@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.text.TextUtils
 import androidx.documentfile.provider.DocumentFile
 import com.richardluo.globalIconPack.R
 import com.richardluo.globalIconPack.ui.model.IconEntryWithPack
@@ -13,6 +14,7 @@ import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import androidx.core.text.htmlEncode
 
 object IconPackCreator {
   interface ApkBuilder {
@@ -106,7 +108,7 @@ object IconPackCreator {
         .replaceAndWriteTo(
           workDir.createFileAndOpenStream(contentResolver, "text/xml", "AndroidManifest.xml"),
           packageName,
-          label,
+          label.htmlEncode(),
           icon,
         )
       context.resources
@@ -151,11 +153,13 @@ object IconPackCreator {
 
     val apkBuilder = IconPackApkBuilder(packageName, context, workDir)
 
-    val total =
-      1 +
-        (if (installedAppsOnly) newIcons.entries.size else baseIconPack.iconEntryMap.size) +
-        (if (icon != null) 1 else 0) +
-        1
+    // newIcons can contain apps that the base icon pack doesn't support
+    val icons =
+      if (installedAppsOnly) newIcons
+      else
+        baseIconPack.iconEntryMap.mapValues { IconEntryWithPack(it.value, baseIconPack) } + newIcons
+
+    val total = 1 + icons.size + (if (icon != null) 1 else 0) + 1
 
     var progress = Progress(total = total)
     fun advanceProgressAndReport(info: String) {
@@ -166,7 +170,8 @@ object IconPackCreator {
     fun IconEntryWithPack.copyIcon(cn: ComponentName, iconName: String) =
       pack.copyIcon(
         entry,
-        cn.flattenToString(),
+        // A shortcut id can contain any character
+        cn.flattenToString().htmlEncode(),
         iconName,
         packIdMapMap.getOrPut(pack) { mutableMapOf() },
         apkBuilder,
@@ -180,20 +185,10 @@ object IconPackCreator {
     )
 
     var i = 0
-    if (installedAppsOnly)
-      newIcons.forEach { [cn, entry] ->
-        advanceProgressAndReport(cn.packageName)
-        if (entry == null) return@forEach
-        entry.copyIcon(cn, "icon_${i++}")
-      }
-    else
-      baseIconPack.iconEntryMap.forEach { [cn, entry] ->
-        advanceProgressAndReport(cn.packageName)
-        val newEntry =
-          if (newIcons.containsKey(cn)) newIcons[cn] ?: return@forEach
-          else IconEntryWithPack(entry, baseIconPack)
-        newEntry.copyIcon(cn, "icon_${i++}")
-      }
+    icons.forEach { [cn, entry] ->
+      advanceProgressAndReport(cn.packageName)
+      entry?.copyIcon(cn, "icon_${i++}")
+    }
 
     if (icon != null) {
       advanceProgressAndReport("ic_launcher")

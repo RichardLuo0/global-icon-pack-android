@@ -3,8 +3,11 @@ package com.richardluo.globalIconPack.ui.viewModel
 import android.app.Application
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
+import android.util.Log
 import androidx.collection.lruCache
 import com.richardluo.globalIconPack.ui.model.IconPack
+import com.richardluo.globalIconPack.utils.Logger.TAG
+import com.richardluo.globalIconPack.utils.getOrNull
 
 class IconPackCache(private val context: Application) {
   private val iconPackCache =
@@ -14,6 +17,8 @@ class IconPackCache(private val context: Application) {
     )
 
   operator fun get(pack: String) = iconPackCache[pack]!!
+
+  fun getOrNull(pack: String) = runCatching { get(pack) }.getOrNull { Log.e(TAG, "", it) }
 
   fun delete(pack: String) {
     iconPackCache.remove(pack)
@@ -33,6 +38,6 @@ fun createIconPackCacheWithThemeAware(context: Application) =
         }
 
         @Deprecated("Deprecated in Java") override fun onLowMemory() {}
-      }
+      },
     )
   }

@@ -33,9 +33,12 @@ import com.topjohnwu.superuser.Shell
 import java.io.File
 import kotlin.properties.ReadOnlyProperty
 import kotlin.reflect.KProperty
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -128,28 +131,31 @@ fun String.ifNotEmpty(block: (String) -> String) = if (isNotEmpty()) block(this)
 
 operator fun XmlPullParser.get(key: String): String? = this.getAttributeValue(null, key)
 
-suspend inline fun <K : Any, V : Any> LruCache<K, V>.getOrPut(
+suspend fun <K : Any, V : Any> LruCache<K, V>.getOrPut(
   key: K,
   taskMap: MutableMap<K, Deferred<V>>,
-  defaultValue: () -> Deferred<V>,
+  scope: CoroutineScope,
+  load: suspend () -> V,
 ): V {
-  val value =
-    synchronized(this) {
-        val value = get(key)
-        if (value != null) return value
+  val cache = this
+  val task =
+    synchronized(cache) {
+      val value = cache[key]
+      if (value != null) return value
 
-        taskMap.getOrPut(key) { defaultValue() }
+      taskMap.getOrPut(key) {
+        // The caller may be cancelled while waiting, so the task has to store the result and remove
+        // itself. Start lazily so that it never finishes before being added to the taskMap.
+        scope.async(start = CoroutineStart.LAZY) {
+          try {
+            load().also { synchronized(cache) { cache.put(key, it) } }
+          } finally {
+            synchronized(cache) { taskMap.remove(key) }
+          }
+        }
       }
-      .await()
-
-  synchronized(this) {
-    val oldValue = get(key)
-    if (oldValue == null) {
-      put(key, value)
-      taskMap.remove(key)
     }
-  }
-  return value
+  return task.await()
 }
 
 @Composable fun <T> StateFlow<T>.getState() = collectAsStateWithLifecycle()

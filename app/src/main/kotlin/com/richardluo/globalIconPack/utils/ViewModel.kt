@@ -17,24 +17,24 @@ open class ContextVM(app: Application) : AndroidViewModel(app) {
 interface ILoadable {
   val loading: Int
 
-  suspend fun <T> runLoading(block: suspend () -> T)
+  suspend fun <T> runLoading(block: suspend () -> T): T
 
-  fun <T> launchLoading(scope: CoroutineScope, block: suspend () -> T)
+  fun launchLoading(scope: CoroutineScope, block: suspend () -> Unit)
 }
 
 class Loadable : ILoadable {
   override var loading by mutableIntStateOf(0)
 
-  override suspend fun <T> runLoading(block: suspend () -> T) {
+  override suspend fun <T> runLoading(block: suspend () -> T): T {
     try {
       loading++
-      block()
+      return block()
     } finally {
       loading--
     }
   }
 
-  override fun <T> launchLoading(scope: CoroutineScope, block: suspend () -> T) {
+  override fun launchLoading(scope: CoroutineScope, block: suspend () -> Unit) {
     scope.launch { runLoading(block) }
   }
 }

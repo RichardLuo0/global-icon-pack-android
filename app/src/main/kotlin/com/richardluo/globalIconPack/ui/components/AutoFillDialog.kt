@@ -140,7 +140,8 @@ fun AutoFillDialog(vm: AutoFillState = rememberAutoFillState(), onOk: (List<Stri
           vm.dialog.value = false
         },
         DialogButton(stringResource(android.R.string.ok), ButtonType.Filled) {
-          onOk(vm.packs)
+          // Closing the dialog clears the list
+          onOk(vm.packs.toList())
           vm.dialog.value = false
         },
       )

@@ -3,6 +3,7 @@ package com.richardluo.globalIconPack.ui.viewModel
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
+import android.text.TextUtils
 import android.util.Xml
 import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+import androidx.core.text.htmlEncode
 
 class IconVariantVM(context: Application) :
   ContextVM(context), IAppsFilter by AppsFilter(), IconsHolder, ILoadable by Loadable() {
@@ -117,8 +119,9 @@ class IconVariantVM(context: Application) :
         val entry = IconEntry.from(c.getBlob(GetIconCol.Entry))
         val pack = c.getString(GetIconCol.Pack)
         val id = c.getInt(GetIconCol.Id).takeIf { it != 0 }
-        val iconPack = if (pack.isNotEmpty()) iconPackCache[pack] else iconPack
-        iconPack.makeValidEntry(entry, id)?.let { IconEntryWithPack(it, iconPack) }
+        // The other pack may have been uninstalled
+        val iconPack = if (pack.isNotEmpty()) iconPackCache.getOrNull(pack) else iconPack
+        iconPack?.makeValidEntry(entry, id)?.let { IconEntryWithPack(it, iconPack) }
       }
       .asList()
 
@@ -208,10 +211,10 @@ class IconVariantVM(context: Application) :
           val entry = IconEntry.from(c.getBlob(GetAllIconsCol.Entry))
           val cn =
             ComponentName(
-                c.getString(GetAllIconsCol.PackageName),
-                c.getString(GetAllIconsCol.ClassName),
-              )
-              .flattenToString()
+              c.getString(GetAllIconsCol.PackageName),
+              c.getString(GetAllIconsCol.ClassName),
+            )
+            .flattenToString().htmlEncode()
           val name = entry.name
           val pack = c.getString(GetAllIconsCol.Pack)
           when (entry.type) {
@@ -252,12 +255,12 @@ class IconVariantVM(context: Application) :
                   "calendar" -> CalendarIconEntry(parser["prefix"] ?: continue)
                   else -> continue
                 }
-              insertOrUpdateIcon(
-                pack,
-                cn,
-                entry,
-                parser["pack"]?.let { iconPackCache[it] } ?: iconPack,
-              )
+              val entryPack = parser["pack"]
+              // Skip icons from packs that are not installed
+              val entryIconPack =
+                (if (entryPack.isNullOrEmpty()) iconPack else iconPackCache.getOrNull(entryPack))
+                  ?: continue
+              insertOrUpdateIcon(pack, cn, entry, entryIconPack)
             }
           }
         }
