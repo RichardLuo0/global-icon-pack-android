@@ -17,6 +17,7 @@ import com.richardluo.globalIconPack.utils.runSafe
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModuleInterface
 import java.lang.reflect.Method
+import java.util.Collections
 import java.util.WeakHashMap
 
 class ReloadIconOnThemeChange : Hook {
@@ -39,7 +40,8 @@ class ReloadIconOnThemeChange : Hook {
 
   context(xposed: XposedInterface)
   override fun onHookPixelLauncher(param: XposedModuleInterface.PackageReadyParam) {
-    val bitmapPackageNameMap = WeakHashMap<Any, LoadIcon>()
+    // Written by the icon loading thread and read by the main thread
+    val bitmapPackageNameMap = Collections.synchronizedMap(WeakHashMap<Any, LoadIcon>())
 
     val bitmapInfo = classOf("com.android.launcher3.icons.BitmapInfo", param) ?: return
     val iconF = bitmapInfo.field("icon") ?: return
@@ -96,8 +98,8 @@ class ReloadIconOnThemeChange : Hook {
 
     bitmapInfo
       .allMethods("newIcon")
-      .maxBy { it.parameterCount }
-      .hook {
+      .maxByOrNull { it.parameterCount }
+      ?.hook {
         return@hook before {
           val loadIcon = bitmapPackageNameMap[thisObject] ?: return@before
           if (!loadIcon.needUpdate()) return@before

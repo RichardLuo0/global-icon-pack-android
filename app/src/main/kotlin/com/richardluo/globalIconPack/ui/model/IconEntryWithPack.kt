@@ -10,6 +10,10 @@ import kotlinx.parcelize.WriteWith
 class IconEntryWithPack(val entry: @WriteWith<IconEntryParceler> IconEntry, val pack: IconPack) :
   Parcelable {
 
+  /** Different packs often use the same drawable name for an app. */
+  val key
+    get() = "${pack.pack}/${entry.type}/${entry.name}"
+
   override fun equals(other: Any?) =
     other is IconEntryWithPack && other.pack == pack && other.entry == entry
 

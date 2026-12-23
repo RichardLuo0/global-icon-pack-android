@@ -91,7 +91,11 @@ fun MainDropdownMenu(snackbarState: SnackbarHostState) {
       text = { Text(stringResource(R.string.mainMenu_restartLauncher)) },
       onClick = {
         val launcher = WorldPreference.getInApp().get(Pref.PIXEL_LAUNCHER_PACKAGE)
-        runCommand("rm -f /data/data/$launcher/databases/app_icons.db && am force-stop $launcher")
+        // The launcher of every user is hooked, so clear the icons of all of them
+        runCommand(
+          "rm -f /data/user/*/$launcher/databases/app_icons.db",
+          "am force-stop $launcher",
+        )
       },
     )
     DropdownMenuItem(

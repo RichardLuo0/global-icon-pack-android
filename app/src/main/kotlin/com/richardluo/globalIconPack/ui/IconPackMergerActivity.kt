@@ -407,7 +407,7 @@ class IconPackMergerActivity : ComponentActivity() {
               info.label,
               imageHolder =
                 remember(
-                  if (entry != null) "${entry.pack.pack}/icon/${entry.entry.name}"
+                  if (entry != null) entry.key
                   else "${vm.basePack}/fallback/${vm.iconCacheToken}"
                 ) {
                   vm.getImageHolder(it)

@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.combineTransform
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -186,15 +187,10 @@ class MergerVM(context: Application, savedStateHandle: SavedStateHandle) :
   fun autoFill(packs: List<String>) {
     if (packs.isEmpty()) return
     launchLoading(viewModelScope) {
-      val iconPacks = packs.map { iconPackCache[it] }
-      icons.first()?.forEach { icons ->
-        icons.forEach { (info, entry) ->
-          if (entry != null) return@forEach
-          val cn = info.componentName
-          iconPacks.firstNotNullOfOrNull { iconPack ->
-            iconPack.getIconEntry(cn)?.also { changedIcons[cn] = IconEntryWithPack(it, iconPack) }
-          }
-        }
+      runCatchingToast(context) {
+        changedIcons.putAll(
+          icons.filterNotNull().first().findMissingIcons(packs.map { iconPackCache[it] })
+        )
       }
     }
   }

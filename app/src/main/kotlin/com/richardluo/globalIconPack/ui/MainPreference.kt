@@ -117,6 +117,7 @@ import com.richardluo.globalIconPack.utils.DrawablePainter
 import com.richardluo.globalIconPack.utils.PathDrawable
 import com.richardluo.globalIconPack.utils.isAppGrantedRoot
 import com.richardluo.globalIconPack.utils.runCatchingToastOnMain
+import java.util.Locale
 import me.zhanghai.compose.preference.LocalPreferenceTheme
 import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
@@ -362,7 +363,7 @@ object MainPreference {
       valueSteps = 13,
       title = { TwoLineText(stringResource(R.string.iconPack_nonAdaptiveScale)) },
       summary = { OneLineText("%.2f".format(it)) },
-      valueToText = { "%.2f".format(it) },
+      valueToText = { "%.2f".format(Locale.ROOT, it) },
     )
     mySwitchPreference(
       modifier = { Modifier.bottomPreference(it) },
@@ -393,7 +394,7 @@ object MainPreference {
       valueSteps = 13,
       title = { TwoLineText(stringResource(R.string.iconPack_iconPackScale)) },
       summary = { OneLineText("%.2f".format(it)) },
-      valueToText = { "%.2f".format(it) },
+      valueToText = { "%.2f".format(Locale.ROOT, it) },
     )
     dialogPreference(
       modifier = { Modifier.middlePreference(it) },
