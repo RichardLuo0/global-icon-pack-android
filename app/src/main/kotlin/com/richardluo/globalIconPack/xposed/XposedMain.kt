@@ -8,8 +8,14 @@ import com.richardluo.globalIconPack.utils.Logger
 import com.richardluo.globalIconPack.utils.WorldPreference
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
+import java.util.concurrent.atomic.AtomicBoolean
 
 class XposedMain : XposedModule() {
+  // onPackageReady() is dispatched again for the first package whenever its LoadedApk is updated,
+  // e.g. when switching users changes the overlays. Hooking again would stack the hooks and apply
+  // the icon fallback once more each time.
+  private val hooked = AtomicBoolean(false)
+
   init {
     Logger.init(this)
   }
@@ -25,6 +31,7 @@ class XposedMain : XposedModule() {
     if (param.packageName == BuildConfig.APPLICATION_ID) return
 
     val pref = WorldPreference.get()
+    if (!hooked.compareAndSet(false, true)) return
     val hookList =
       listOfNotNull(
         InitSourceHook(),
