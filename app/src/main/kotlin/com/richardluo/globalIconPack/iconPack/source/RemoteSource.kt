@@ -30,6 +30,7 @@ import com.richardluo.globalIconPack.utils.method
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 private var waitingForBootCompleted = true
 
@@ -55,7 +56,7 @@ class RemoteSource(
   // for why a binder thread must never wait for that.
   @Volatile private var client: ContentProviderClient? = null
   private val clientLock = Any()
-  private val resourcesMap = mutableMapOf<String, ResourceOwner>()
+  private val resourcesMap = ConcurrentHashMap<String, ResourceOwner>()
 
   private val fallbackOwner: FallbackOwner
 
@@ -76,7 +77,7 @@ class RemoteSource(
       fallbackOwner =
         FallbackOwner(
           config,
-          query(acquireClient(), IconPackProvider.FALLBACK, arrayOf(pack))?.useFirstRow {
+          query(acquireClient(), IconPackProvider.FALLBACK, arrayOf(pack)).useFirstRow {
             FallbackSettings.from(it.getBlob(0))
           },
         ) {
@@ -113,9 +114,11 @@ class RemoteSource(
     client: ContentProviderClient,
     uri: Uri,
     selectionArgs: Array<String>,
-  ): Cursor? =
+  ): Cursor =
     try {
-      client.query(uri, null, null, selectionArgs, null)
+      // The provider returns null while its db can't be opened, e.g. when its process has just been
+      // started and the xposed service isn't bound yet. Don't cache this miss either.
+      client.query(uri, null, null, selectionArgs, null) ?: throw ProviderNotReady()
     } catch (_: RemoteException) {
       // The provider's process died. Don't cache this miss, acquire it again on the next query.
       synchronized(clientLock) { if (this.client === client) this.client = null }
@@ -138,7 +141,7 @@ class RemoteSource(
             IconPackProvider.ICON,
             arrayOf(pack, iconPackAsFallback.toString(), cn.flattenToString()),
           )
-          ?.useFirstRow { c ->
+          .useFirstRow { c ->
             val entry = IconResolver.from(c)
             val fallback = c.getIntOrNull(GetIconCol.Fallback.ordinal) == 1
             iconEntryList.add(entry)
@@ -168,7 +171,7 @@ class RemoteSource(
               *misses.map { it.flattenToString() }.toTypedArray(),
             ),
           )
-          ?.useMapToArray(misses.size) { i, c ->
+          .useMapToArray(misses.size) { i, c ->
             val cn = misses[i]
             if (c.getIntOrNull(GetIconCol.Fallback.ordinal) == 1 || cn.className.isEmpty()) {
               // Is fallback
@@ -182,7 +185,7 @@ class RemoteSource(
               iconEntryList.add(IconResolver.from(c))
               iconEntryList.size - 1
             }
-          } ?: arrayOfNulls(misses.size)
+          }
       }
     }
 

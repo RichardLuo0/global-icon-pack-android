@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -106,8 +105,9 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
-    // If onNewIntent() is not getting called
-    applyIconPackIfNeeded(intent)
+    // If onNewIntent() is not getting called. Don't apply it again when the activity is recreated,
+    // the user may have chosen another icon pack since then.
+    if (savedInstanceState == null) applyIconPackIfNeeded(intent)
 
     setContent {
       SampleTheme {
@@ -151,18 +151,8 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun applyIconPackIfNeeded(intent: Intent) {
-    val prefFlow = vm.prefFlow
-    if (
-      vm.sharedPrefFlow.value != null &&
-        intent.action == "${BuildConfig.APPLICATION_ID}.APPLY_ICON_PACK"
-    ) {
-      prefFlow.update {
-        it.toMutablePreferences().apply {
-          set(Pref.ICON_PACK.key, intent.getStringExtra("packageName"))
-        }
-      }
-      Toast.makeText(this, R.string.info_iconPackApplied, Toast.LENGTH_LONG).show()
-    }
+    if (intent.action != "${BuildConfig.APPLICATION_ID}.APPLY_ICON_PACK") return
+    vm.applyIconPack(intent.getStringExtra("packageName") ?: return)
   }
 
   @Composable

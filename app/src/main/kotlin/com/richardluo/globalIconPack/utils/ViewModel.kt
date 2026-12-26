@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 open class ContextVM(app: Application) : AndroidViewModel(app) {
   protected val context: Context
@@ -19,6 +21,7 @@ interface ILoadable {
 
   suspend fun <T> runLoading(block: suspend () -> T)
 
+  /** Run the block on [Dispatchers.IO]. */
   fun <T> launchLoading(scope: CoroutineScope, block: suspend () -> T)
 }
 
@@ -35,6 +38,6 @@ class Loadable : ILoadable {
   }
 
   override fun <T> launchLoading(scope: CoroutineScope, block: suspend () -> T) {
-    scope.launch { runLoading(block) }
+    scope.launch { runLoading { withContext(Dispatchers.IO) { block() } } }
   }
 }

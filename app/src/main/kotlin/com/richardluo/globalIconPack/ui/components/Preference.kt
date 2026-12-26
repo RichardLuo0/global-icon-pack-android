@@ -249,7 +249,7 @@ inline fun LazyListScope.mySliderPreference(
   noinline icon: @Composable ((Float) -> Unit)? = null,
   noinline summary: @Composable ((Float) -> Unit)? = null,
   noinline valueToText: (Float) -> String = { it.toString() },
-  noinline textToValue: (String) -> Float = { it.toFloat() },
+  noinline textToValue: (String) -> Float? = { it.replace(',', '.').toFloatOrNull() },
 ) {
   item(key = key, contentType = "MySliderPreference") {
     val state = rememberState()
@@ -260,6 +260,7 @@ inline fun LazyListScope.mySliderPreference(
     MySliderPreference(
       state = sliderState,
       onValueChange = { value = it },
+      valueRange = valueRange,
       title = { title(sliderValue) },
       modifier = modifier(interactionSource),
       interactionSource = interactionSource,
@@ -277,6 +278,7 @@ inline fun LazyListScope.mySliderPreference(
 fun MySliderPreference(
   state: SliderState,
   onValueChange: (Float) -> Unit,
+  valueRange: ClosedFloatingPointRange<Float>,
   title: @Composable () -> Unit,
   modifier: Modifier = Modifier,
   interactionSource: MutableInteractionSource? = null,
@@ -284,7 +286,7 @@ fun MySliderPreference(
   icon: @Composable (() -> Unit)? = null,
   summary: @Composable (() -> Unit)? = null,
   valueToText: (Float) -> String = { it.toString() },
-  textToValue: (String) -> Float = { it.toFloat() },
+  textToValue: (String) -> Float? = { it.replace(',', '.').toFloatOrNull() },
 ) {
   val dialogState = remember { mutableStateOf(false) }
 
@@ -332,7 +334,10 @@ fun MySliderPreference(
     initValue = valueToText(state.value),
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
   ) {
-    val value = textToValue(it.toString())
+    // Ignore invalid input. The range matters, a scale of 0 can not be drawn.
+    val value =
+      textToValue(it.toString())?.takeIf { value -> value.isFinite() }?.coerceIn(valueRange)
+        ?: return@TextFieldDialog
     onValueChange(value)
     state.value = value
   }

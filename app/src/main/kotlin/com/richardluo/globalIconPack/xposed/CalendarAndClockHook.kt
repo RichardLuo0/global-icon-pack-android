@@ -36,10 +36,12 @@ import com.richardluo.globalIconPack.xposed.ReplaceIcon.Companion.SC_DEFAULT
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModuleInterface
 import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
 
 class CalendarAndClockHook(private val clockUseFallbackMask: Boolean) : Hook {
-  private val calendars = mutableSetOf<String>()
-  private val clocks = mutableSetOf<String>()
+  // Collected on the icon loading thread while being iterated by the broadcast receiver
+  private val calendars: MutableSet<String> = ConcurrentHashMap.newKeySet()
+  private val clocks: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
   context(xposed: XposedInterface)
   override fun onHookPixelLauncher(param: XposedModuleInterface.PackageReadyParam) {

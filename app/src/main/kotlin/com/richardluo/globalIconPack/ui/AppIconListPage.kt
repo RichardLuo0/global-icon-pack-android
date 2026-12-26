@@ -168,7 +168,7 @@ fun AppIconListPage(iconsHolder: IconsHolder, appIcon: AppCompIcon) {
                         },
                       contentScale = ContentScale.Fit,
                       imageHolder =
-                        remember(entry?.entry?.name) { iconsHolder.getImageHolder(compIcon) },
+                        remember(entry?.key) { iconsHolder.getImageHolder(compIcon) },
                     )
                   },
                   {
@@ -194,7 +194,7 @@ fun AppIconListPage(iconsHolder: IconsHolder, appIcon: AppCompIcon) {
                     modifier = Modifier.size(36.dp).clickable { openChooser(compIcon) },
                     contentScale = ContentScale.Fit,
                     imageHolder =
-                      remember(entry?.entry?.name) { iconsHolder.getImageHolder(compIcon) },
+                      remember(entry?.key) { iconsHolder.getImageHolder(compIcon) },
                   )
                   Spacer(modifier = Modifier.width(12.dp))
                   OneLineText(info.label)
@@ -286,7 +286,7 @@ private fun IconList(
               contentDescription = info.label,
               modifier = Modifier.aspectRatio(1f),
               contentScale = ContentScale.Fit,
-              imageHolder = remember(it.entry?.entry?.name) { getImageHolder(it) },
+              imageHolder = remember(it.entry?.key) { getImageHolder(it) },
             )
           },
           { OneLineText(info.label) },

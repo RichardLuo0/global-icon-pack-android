@@ -198,7 +198,7 @@ class IconVariantActivity : ComponentActivity() {
               val (info, entry) = it
               AppIcon(
                 info.label,
-                imageHolder = remember(entry?.entry?.name) { vm.getImageHolder(it) },
+                imageHolder = remember(entry?.key) { vm.getImageHolder(it) },
                 shareKey = info.componentName.packageName,
               ) {
                 backStack.add(AppIconListPageNavKey(it))

@@ -65,7 +65,8 @@ class IconPackDB(
   fun onIconPackChange(iconPack: IconPack, installedPacks: Set<String>) {
     writableDatabase.transaction {
       ensureTable()
-      if (!update(installedPacks)) return@transaction
+      // The pack in use may not declare any of the known intents, never drop its table
+      if (!update(installedPacks + iconPack.pack)) return@transaction
       if (!update(iconPack)) return@transaction
       // Send update
       Log.i(TAG, "Database: ${iconPack.pack} updated")
@@ -104,22 +105,11 @@ class IconPackDB(
     // Update pack
     val packTable = pt(pack)
     // Check update time
-    val lastUpdateTime = runCatching {
-      context.packageManager.getPackageInfo(pack, 0)
-    }
-      .getOrNull()
-      ?.lastUpdateTime
+    val lastUpdateTime = getLastUpdateTime(pack)
     if (lastUpdateTime == null) {
       Log.i(TAG, "can not get lastUpdateTime for $pack")
       return false
     }
-    // Is modified
-    val modified =
-      rawQuery("select DISTINCT updateAt, modified from iconPack where pack=?", arrayOf(pack))
-        .useFirstRow {
-          if (lastUpdateTime < it.getLong(0)) return false
-          it.getInt(1) != 0
-        } == true
     // Create tables
     execSQL(
       "CREATE TABLE IF NOT EXISTS $packTable (packageName TEXT NOT NULL, className TEXT NOT NULL, entry BLOB NOT NULL, pack TEXT NOT NULL DEFAULT '', id INTEGER NOT NULL DEFAULT 0)"
@@ -128,6 +118,29 @@ class IconPackDB(
       "CREATE UNIQUE INDEX IF NOT EXISTS '${pack}_componentName' ON $packTable (packageName, className)"
     )
     execSQL("CREATE INDEX IF NOT EXISTS '${pack}_packageName' ON $packTable (packageName)")
+    // Icons can also be picked from other packs. Their resource ids are stored as well, so they
+    // have to be updated together with those packs.
+    val entryPacks =
+      rawQuery("SELECT DISTINCT pack FROM $packTable WHERE pack!=''", null).useMap {
+        it.getString(0)
+      }
+    val (installedEntryPacks, missingEntryPacks) =
+      entryPacks.map { it to getLastUpdateTime(it) }.partition { it.second != null }
+    val latestUpdateTime =
+      installedEntryPacks.maxOfOrNull { it.second ?: 0L }?.coerceAtLeast(lastUpdateTime)
+        ?: lastUpdateTime
+    // Is modified
+    val modified =
+      rawQuery("select DISTINCT updateAt, modified from iconPack where pack=?", arrayOf(pack))
+        .useFirstRow {
+          if (missingEntryPacks.isEmpty() && latestUpdateTime < it.getLong(0)) return false
+          it.getInt(1) != 0
+        } == true
+    // Remove icons of uninstalled packs, so the original ones are inserted back
+    missingEntryPacks.forEach { delete(packTable, "pack=?", arrayOf(it.first)) }
+    // Drop the cached resources, they may belong to the old version
+    val iconPackCache = SingletonManager.get { createIconPackCacheWithThemeAware(context) }.value
+    installedEntryPacks.forEach { iconPackCache.delete(it.first) }
     // If not modified, delete everything
     if (!modified) delete(pt(pack), null, null)
     // Insert icons
@@ -138,6 +151,9 @@ class IconPackDB(
     insertFallbackSettings(this, pack, FallbackSettings(iconPack.info))
     return true
   }
+
+  private fun getLastUpdateTime(pack: String) =
+    runCatching { context.packageManager.getPackageInfo(pack, 0) }.getOrNull()?.lastUpdateTime
 
   fun getFallbackSettings(pack: String) =
     readableDatabase.query(
@@ -194,6 +210,22 @@ class IconPackDB(
     readableDatabase
       .query("iconPack", arrayOf("modified"), "pack=?", arrayOf(pack), null, null, null, "1")
       .useFirstRow { it.getInt(0) != 0 } == true
+
+  /** Whether [pack] contains icons picked from [entryPack]. */
+  fun isPackUsedBy(pack: String, entryPack: String): Boolean {
+    val db = readableDatabase
+    val hasTable =
+      db
+        .rawQuery(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+          arrayOf("pack/$pack"),
+        )
+        .useFirstRow { true } == true
+    return hasTable &&
+      db
+        .rawQuery("SELECT 1 FROM ${pt(pack)} WHERE pack=? LIMIT 1", arrayOf(entryPack))
+        .useFirstRow { true } == true
+  }
 
   enum class GetIconCol {
     Index,
@@ -284,6 +316,7 @@ class IconPackDB(
     val packTable = pt(iconPack.pack)
     val updateId = db.compileStatement("UPDATE $packTable SET id=? WHERE ROWID=?")
     val staleRowIds = mutableListOf<Long>()
+    if (packageName == null) iconPack.preloadDrawableIds()
     db
       .query(
         packTable,
@@ -299,12 +332,11 @@ class IconPackDB(
         val entry = c.getBlob(1)
         val pack = c.getString(2)
         DataInputStream(ByteArrayInputStream(entry)).use {
-          val id =
-            getId(
-              Type.entries[it.readByte().toInt()],
-              it.readUTF(),
-              if (pack.isNotEmpty()) iconPackCache[pack] else iconPack,
-            )
+          val type = Type.entries[it.readByte().toInt()]
+          val name = it.readUTF()
+          // The other pack may have been uninstalled
+          val entryIconPack = if (pack.isNotEmpty()) iconPackCache.getOrNull(pack) else iconPack
+          val id = entryIconPack?.let { getId(type, name, entryIconPack) }
           if (id == null) {
             // Deleting here would shrink the result set this cursor is still walking:
             // SQLiteCursor caches the row count from the first window fill and re-runs the
@@ -396,6 +428,7 @@ class IconPackDB(
   fun clearPackage(iconPack: IconPack, packageName: String) {
     writableDatabase.transaction {
       delete(pt(iconPack.pack), "packageName=?", arrayOf(packageName))
+      setPackModified(iconPack.pack)
       iconsUpdateFlow.tryEmit()
     }
   }
@@ -427,7 +460,10 @@ class IconPackDB(
       val iconPackCache = SingletonManager.get { createIconPackCacheWithThemeAware(context) }.value
       db.foreachPackTable {
         db.execSQL("ALTER TABLE '$it' ADD COLUMN id INTEGER NOT NULL DEFAULT 0")
-        updateIconId(db, iconPackCache[it.removePrefix("pack/")])
+        // The table of an uninstalled pack will be dropped in update()
+        iconPackCache.getOrNull(it.removePrefix("pack/"))?.let { iconPack ->
+          updateIconId(db, iconPack)
+        }
       }
     }
   }
@@ -453,9 +489,11 @@ private fun <T> SQLiteDatabase.rawQueryList(
 ): Cursor {
   if (indexColumn.isEmpty()) throw Exception("Empty index column name!")
   if (argList.isEmpty()) return MatrixCursor(arrayOf())
+  // SQLite allows at most 500 compound selects, and 999 variables before 3.32 (Android 12)
+  val argsPerItem = buildList { expandArg(argList[0]) }.size.coerceAtLeast(1)
   var i = 0
   val cursors =
-    argList.chunked(500).map {
+    argList.chunked((999 / argsPerItem).coerceAtMost(500)).map {
       val sql =
         it.fastJoinToString(" UNION ALL ") {
           "SELECT ${i++} AS '$indexColumn', * FROM ($singleSql)"
@@ -476,7 +514,9 @@ fun Cursor.getString(enum: Enum<*>): String = getString(enum.ordinal)
 
 fun Cursor.getInt(enum: Enum<*>): Int = getInt(enum.ordinal)
 
-inline fun <T> Cursor.useFirstRow(block: (Cursor) -> T) = takeIf { it.moveToFirst() }?.use(block)
+inline fun <T> Cursor.useFirstRow(block: (Cursor) -> T): T? = use {
+  if (it.moveToFirst()) block(it) else null
+}
 
 inline fun Cursor.useEachRow(block: (Cursor) -> Unit) = use {
   if (moveToFirst())
