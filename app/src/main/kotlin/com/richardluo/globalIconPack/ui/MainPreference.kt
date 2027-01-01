@@ -555,7 +555,7 @@ object MainPreference {
       ) { state, dismiss ->
         TextFieldDialogContent(
           initValue = state.value,
-          lineLimits = TextFieldLineLimits.MultiLine(2),
+          lineLimits = TextFieldLineLimits.MultiLine(),
           onCancel = dismiss,
           trailingIcon = {
             IconButtonWithTooltip(Icons.Outlined.Restore, "Restore", IconButtonStyle.None) {
