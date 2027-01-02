@@ -47,6 +47,7 @@ class XposedMain : XposedModule() {
           CalendarAndClockHook(pref.get(Pref.CLOCK_USE_FALLBACK_MASK))
         else null,
         if (pref.get(Pref.RELOAD_ICON_ON_THEME_CHANGE)) ReloadIconOnThemeChange() else null,
+        ReplaceDragIconMask(),
       )
     hookList.forEachCatching { it.onHookApp(param) }
     when (param.packageName) {

@@ -26,9 +26,9 @@ object IconHelper {
     foreground: Drawable?,
     private val back: Drawable?,
     private val upon: Drawable?,
-    private val mask: Drawable?,
+    override val mask: Drawable?,
     state: CState? = createCSS(background, foreground, back, upon, mask)?.let { CState(it) },
-  ) : UnClipAdaptiveIconDrawable(background, foreground, state) {
+  ) : UnClipAdaptiveIconDrawable(background, foreground, state), Masked {
     private val paint =
       Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val cache = BitmapCache()

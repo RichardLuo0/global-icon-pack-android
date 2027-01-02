@@ -197,6 +197,7 @@ class ReplaceIcon(
 
     hookSingleReplaceIcon()
     hookBatchReplaceIcon()
+    hookLauncherActivityInfoInternal()
     hookPackageInfoCommonUtils()
 
     // Generate shortcut icon
@@ -266,6 +267,31 @@ class ReplaceIcon(
       )
     }
     hookParceledListSlice()
+  }
+
+  context(xposed: XposedInterface)
+  private fun hookLauncherActivityInfoInternal() {
+    val launcherActivityInfo =
+      classOf("android.content.pm.LauncherActivityInfoInternal") ?: return
+    val mActivityInfoF = launcherActivityInfo.field("mActivityInfo") ?: return
+    launcherActivityInfo.allConstructors().hookCompat {
+      after {
+        runBlockReplaceIconResId {
+          val info =
+            mActivityInfoF.getAs<PackageItemInfo>(thisObject)
+              ?: return@runBlockReplaceIconResId
+          val packageName = info.packageName ?: return@runBlockReplaceIconResId
+          val sc = getSC() ?: return@runBlockReplaceIconResId
+          replaceIconInItemInfo(info, sc.getId(getComponentName(info)), sc)
+          info.asType<ActivityInfo>()?.applicationInfo?.let { appInfo ->
+            if (appInfo.packageName != null) {
+              replaceIconInItemInfo(appInfo, sc.getId(getComponentName(appInfo)), sc)
+            }
+          }
+          logD("LauncherActivityInfoInternal replaced: $packageName/${info.name}")
+        }
+      }
+    }
   }
 
   context(xposed: XposedInterface)

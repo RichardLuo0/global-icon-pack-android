@@ -86,6 +86,21 @@ class PathDrawable(private val state: CState) : Drawable() {
 
   @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 
+  // The mask PathDrawable is created with fill = -1 (inverse winding). Return the normal filled
+  // shape path in bounds coordinates so it can be used with Canvas.clipPath().
+  fun toClipPath(bounds: Rect): Path? {
+    if (state.fill != -1) return null
+    val matrix =
+      Matrix().apply {
+        setScale(bounds.width() / 100f, bounds.height() / 100f)
+        postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
+      }
+    return Path().also {
+      state.path.transform(matrix, it)
+      it.fillType = Path.FillType.WINDING
+    }
+  }
+
   override fun getConstantState(): ConstantState = state
 
   class CState(val path: Path, val color: Int, val fill: Int) : ConstantState() {

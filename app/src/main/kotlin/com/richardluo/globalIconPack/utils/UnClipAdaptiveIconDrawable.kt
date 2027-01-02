@@ -11,6 +11,10 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 
+interface Masked {
+  val mask: Drawable?
+}
+
 private val mLayersBitmapF by lazy { AdaptiveIconDrawable::class.java.field("mLayersBitmap") }
 private val mLayersShaderF by lazy { AdaptiveIconDrawable::class.java.field("mLayersShader") }
 private val mCanvasF by lazy { AdaptiveIconDrawable::class.java.field("mCanvas") }
